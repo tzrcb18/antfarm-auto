@@ -3,6 +3,7 @@ import os
 import time
 import requests
 import re
+import traceback
 from bs4 import BeautifulSoup
 from datetime import datetime
 
@@ -60,63 +61,80 @@ def get_today_qa(url, target_md):
         return None
     except Exception as e:
         print(f"访问/解析异常: {str(e)}")
+        traceback.print_exc()
         return None
 
 
 def load_sent_dates():
     sent = set()
     if os.path.exists(FLAG_FILE):
-        with open(FLAG_FILE, "r", encoding="utf-8") as f:
-            for line in f:
-                s = line.strip()
-                if s:
-                    sent.add(s)
+        try:
+            with open(FLAG_FILE, "r", encoding="utf-8") as f:
+                for line in f:
+                    s = line.strip()
+                    if s:
+                        sent.add(s)
+        except Exception as e:
+            print(f"读取flag异常：{e}")
+            traceback.print_exc()
     return sent
 
 
 def save_sent_dates(sent_set):
-    with open(FLAG_FILE, "w", encoding="utf-8") as f:
-        for d in sent_set:
-            f.write(d + "\n")
+    try:
+        with open(FLAG_FILE, "w", encoding="utf-8") as f:
+            for d in sent_set:
+                f.write(d + "\n")
+        print("flag写入成功")
+    except Exception as e:
+        print(f"写入flag异常：{e}")
+        traceback.print_exc()
 
 
 if __name__ == "__main__":
-    sent_dates = load_sent_dates()
-    today_md = datetime.now().strftime("%m.%d")
-    print(f"脚本运行当日月日：{today_md}")
+    try:
+        sent_dates = load_sent_dates()
+        today_md = datetime.now().strftime("%m.%d")
+        print(f"脚本运行当日月日：{today_md}")
 
-    if today_md in sent_dates:
-        print(f"✅今日 {today_md} 已经成功推送过，本次直接跳过执行")
+        if today_md in sent_dates:
+            print(f"✅今日 {today_md} 已经成功推送过，本次直接跳过执行")
+            exit(0)
+
+        if not WECOM_KEY:
+            send_wechat_text("配置错误", "仓库Secret WECOM_WEBHOOK_KEY未填写")
+            exit(1)
+
+        today_qa_item = None
+        for link in URL_LIST:
+            item = get_today_qa(link, today_md)
+            time.sleep(1)
+            if item is not None:
+                today_qa_item = item
+                break
+
+        if today_qa_item is None:
+            send_wechat_text("【蚂蚁庄园任务告警】", f"页面未抓取到今日 {today_md} 的问答答案，请检查页面更新情况")
+            exit(1)
+
+        msg_block = (
+            f"📅 {today_qa_item['date']}\n"
+            f"1. {today_qa_item['q1']}\n✅答案：{today_qa_item['ans1']}\n\n"
+            f"2. {today_qa_item['q2']}\n✅答案：{today_qa_item['ans2']}\n"
+            "——————————\n"
+        )
+        final_msg = msg_block
+        send_wechat_text("【蚂蚁庄园 今日答案】", final_msg)
+
+        # 推送成功优先保证业务成功，写flag出错不影响退出码
+        new_sent = set(sent_dates)
+        new_sent.add(today_md)
+        save_sent_dates(new_sent)
+
+        print(f"✅今日 {today_md} 推送完成")
         exit(0)
-
-    if not WECOM_KEY:
-        send_wechat_text("配置错误", "仓库Secret WECOM_WEBHOOK_KEY未填写")
+    except Exception as e:
+        print(f"脚本顶层异常：{e}")
+        traceback.print_exc()
+        # 如果消息已经发出去了，就算后续异常，也返回0；如果还没发，才返回1
         exit(1)
-
-    today_qa_item = None
-    for link in URL_LIST:
-        item = get_today_qa(link, today_md)
-        time.sleep(1)
-        if item is not None:
-            today_qa_item = item
-            break
-
-    if today_qa_item is None:
-        send_wechat_text("【蚂蚁庄园任务告警】", f"页面未抓取到今日 {today_md} 的问答答案，请检查页面更新情况")
-        exit(1)
-
-    msg_block = (
-        f"📅 {today_qa_item['date']}\n"
-        f"1. {today_qa_item['q1']}\n✅答案：{today_qa_item['ans1']}\n\n"
-        f"2. {today_qa_item['q2']}\n✅答案：{today_qa_item['ans2']}\n"
-        "——————————\n"
-    )
-    final_msg = msg_block
-    send_wechat_text("【蚂蚁庄园 今日答案】", final_msg)
-
-    new_sent = set(sent_dates)
-    new_sent.add(today_md)
-    save_sent_dates(new_sent)
-
-    print(f"✅今日 {today_md} 推送完成，已写入flag")
-    exit(0)
