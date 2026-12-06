@@ -8,9 +8,9 @@ import traceback
 from bs4 import BeautifulSoup
 from datetime import datetime
 
-WECOM_KEY = os.getenv("WECOM_WEBHOOK_KEY")
+WECOM_KEY = os.getenv("WECOM_WEBHOOK")
 URL_LIST = [
-    "https://app.ali213.net/gl/562127.html"
+    "放你的完整https链接"
 ]
 FLAG_FILE = "flag.txt"
 
@@ -37,28 +37,31 @@ def get_today_qa(url, target_md):
     try:
         r = requests.get(url, headers=headers, timeout=15)
         print(f"http status: {r.status_code}")
-        # 打印部分源码，看有没有目标标记
-        print("===== page snippet =====")
-        print(r.text[:3000])
-        print("========================")
-
         r.encoding = "utf-8"
         soup = BeautifulSoup(r.text, "html.parser")
-        raw_text = soup.get_text()
-        # 清除所有空白字符，降低换行、空格干扰
-        flat_text = re.sub(r"\s+", "", raw_text)
+        lines = soup.get_text().splitlines()
 
-        # 宽松匹配：【任意空白+12.6+任意空白】
-        pat = re.compile(rf"【\s*{re.escape(target_nopad)}\s*】(.*?)(【\d+\.\d+】|$)", re.S)
-        m = pat.search(flat_text)
-        if not m:
-            print(f"宽松匹配也没有找到【{target_nopad}】")
-            return None
+        in_block = False
+        qa_list = []
+        for line in lines:
+            line = line.strip()
+            if not line:
+                continue
+            # 检测日期标记，进入收集状态
+            if re.match(rf"【\s*{re.escape(target_nopad)}\s*】", line):
+                in_block = True
+                continue
+            # 遇到下一个【xx.x】就停止收集
+            if in_block and re.match(r"【\d+\.\d+】", line):
+                break
+            # 在块内，匹配 “xxx？xxx”
+            if in_block and "？" in line:
+                q, a = line.split("？", 1)
+                q = q.strip() + "？"
+                a = a.strip()
+                qa_list.append((q, a))
 
-        block = m.group(1)
-        qa_pat = re.compile(r"(.*？)(.*?)")
-        qa_list = qa_pat.findall(block)
-        qa_list = [(q.strip(), a.strip()) for q, a in qa_list if q and a]
+        print(f"收集到的问答列表：{qa_list}")
         if len(qa_list) >= 2:
             return {
                 "date": target_nopad,
@@ -68,7 +71,7 @@ def get_today_qa(url, target_md):
                 "ans2": qa_list[1][1]
             }
         else:
-            print(f"找到日期块，但问答不足两条：{qa_list}")
+            print(f"找到日期块，但问答数量不足两条：{qa_list}")
             return None
     except Exception:
         traceback.print_exc()
@@ -109,7 +112,7 @@ def main():
         sys.exit(0)
 
     if not WECOM_KEY:
-        send_wechat_text("配置错误", "WECOM_WEBHOOK_KEY 为空")
+        send_wechat_text("配置错误", "WECOM_WEBHOOK 为空")
         sys.exit(1)
 
     qa = None
