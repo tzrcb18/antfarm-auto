@@ -2,12 +2,10 @@ name: 蚂蚁庄园答案推送
 on:
   workflow_dispatch:
   schedule:
-    # UTC时间，北京时间=UTC+8
-    # 北京时间 01:00 → UTC 17:00
+    # UTC 时间，对应北京时间自行换算，多轮轮询防被杀、防页面延迟更新
     - cron: '0 17 * * *'
-    # 北京时间 03:00 → UTC 19:00
+    - cron: '0 19 * * *'
     - cron: '0 21 * * *'
-    # 北京时间 05:00 → UTC 21:00
     - cron: '0 23 * * *'
 jobs:
   run-task:
@@ -17,12 +15,16 @@ jobs:
     steps:
       - name: 检出仓库代码
         uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-          fetch-depth: 0
 
       - name: 设置系统时区
         run: sudo timedatectl set-timezone Asia/Shanghai
+
+      # 缓存按日期隔离，每天自动换新
+      - name: 恢复缓存 flag
+        uses: actions/cache@v4
+        with:
+          path: flag.txt
+          key: flag-cache-${{ github.run_date }}
 
       - name: 设置Python环境
         uses: actions/setup-python@v5
@@ -38,14 +40,3 @@ jobs:
         env:
           WECOM_WEBHOOK_KEY: ${{ secrets.WECOM_WEBHOOK_KEY }}
         run: python antfarm.py
-
-      # git步骤全部容错，push失败不会导致job变红；就算push失败只是风险可能重复推送
-      - name: 提交标记文件 flag.txt
-        env:
-          PAT: ${{ secrets.GH_PAT }}
-        run: |
-          git config --global user.name "github-actions[bot]"
-          git config --global user.email "github-actions[bot]@users.noreply.github.com"
-          git add flag.txt
-          git commit -m "auto update flag.txt" || echo "flag无变更跳过commit"
-          git push https://${PAT}@github.com/${{ github.repository }}.git || echo "⚠️git push失败，本次标记未回写仓库，下一轮有概率重复推送"
