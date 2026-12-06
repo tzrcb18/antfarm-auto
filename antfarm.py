@@ -4,6 +4,7 @@ import time
 import requests
 import re
 from bs4 import BeautifulSoup
+from datetime import datetime
 
 WECOM_KEY = os.getenv("WECOM_WEBHOOK_KEY")
 URL_LIST = [
@@ -25,8 +26,13 @@ def send_wechat_text(title, content):
     return res.json()
 
 
-def get_all_answers(url):
-    """解析页面所有【MM.DD】日期块，按页面顺序（新→旧）返回问答列表"""
+def get_today_qa(url, target_md):
+    """
+    解析页面，只返回目标MM.DD的问答
+    :param url: 页面链接
+    :param target_md: 当日月日字符串，例如 "12.06"
+    :return: dict 问答对象 / None 找不到当天数据
+    """
     try:
         headers = {
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -40,29 +46,32 @@ def get_all_answers(url):
 
         block_pattern = re.compile(r"【(\d+\.\d+)】")
         blocks = block_pattern.split(pure_text)
-        result = []
         # blocks 结构: ["前缀文本", "11.13", "块内容", "11.12", "块内容", ...]
+
         for i in range(1, len(blocks), 2):
             date_str = blocks[i].strip()
             block_content = blocks[i + 1].strip()
+            if date_str != target_md:
+                continue
+            # 匹配问答
             qa_pat = re.compile(r"(.*？)\s*([^\n]+)")
             qa_list = qa_pat.findall(block_content)
             qa_list = [(q.strip(), a.strip()) for q, a in qa_list
                        if q.strip() and a.strip()]
             if len(qa_list) >= 2:
-                result.append({
+                return {
                     "date": date_str,
                     "q1": qa_list[0][0],
                     "ans1": qa_list[0][1],
                     "q2": qa_list[1][0],
                     "ans2": qa_list[1][1]
-                })
-        print("页面解析到的日期顺序（从上到下=由新到旧）：",
-              [x["date"] for x in result])
-        return result
+                }
+        # 遍历完没有匹配到当日
+        return None
+
     except Exception as e:
         print(f"访问/解析异常: {str(e)}")
-        return []
+        return None
 
 
 def load_sent_dates():
@@ -84,52 +93,45 @@ def save_sent_dates(sent_set):
 
 if __name__ == "__main__":
     sent_dates = load_sent_dates()
+    # 获取今日 MM.DD，补零格式 如 "12.06"
+    today_md = datetime.now().strftime("%m.%d")
+    print(f"脚本运行当日月日：{today_md}")
+
+    # ✅核心：今天已经推送过，直接全部跳过，不访问网页，不推送
+    if today_md in sent_dates:
+        print(f"✅今日 {today_md} 已经成功推送过，本次直接跳过执行")
+        exit(0)
 
     if not WECOM_KEY:
         send_wechat_text("配置错误", "仓库Secret WECOM_WEBHOOK_KEY未填写")
         exit(1)
 
-    all_items = []
+    today_qa_item = None
     for link in URL_LIST:
-        items = get_all_answers(link)
+        item = get_today_qa(link, today_md)
         time.sleep(1)
-        all_items.extend(items)
+        if item is not None:
+            today_qa_item = item
+            break
 
-    if len(all_items) == 0:
-        send_wechat_text("【蚂蚁庄园任务告警】", "页面解析失败，没有抓到任何问答块")
+    if today_qa_item is None:
+        send_wechat_text("【蚂蚁庄园任务告警】", f"页面未抓取到今日 {today_md} 的问答答案，请检查页面更新情况")
         exit(1)
 
-    # 只取页面最新的 2 条（列表前两位）
-    latest_two = all_items[:2]
-    print(f"选中页面最新两条日期：{[x['date'] for x in latest_two]}")
+    # 组装消息，只推送当天这一组
+    msg_block = (
+        f"📅 {today_qa_item['date']}\n"
+        f"1. {today_qa_item['q1']}\n✅答案：{today_qa_item['ans1']}\n\n"
+        f"2. {today_qa_item['q2']}\n✅答案：{today_qa_item['ans2']}\n"
+        "——————————\n"
+    )
+    final_msg = msg_block
+    send_wechat_text("【蚂蚁庄园 今日答案】", final_msg)
 
-    # 过滤掉当天已经推送过的日期
-    need_push = []
+    # 标记今日已推送，后续再次运行直接跳过
     new_sent = set(sent_dates)
-    for it in latest_two:
-        d = it["date"]
-        if d not in sent_dates:
-            need_push.append(it)
-            new_sent.add(d)
-
-    # 两条都已经推送过 → 当天任务视为已完成，后续触发直接跳过，不发消息
-    if len(need_push) == 0:
-        print("✅ 最新两天答案均已推送过，本次跳过，等待第二天页面更新")
-        exit(0)
-
-    msg_parts = []
-    for it in need_push:
-        block = (
-            f"📅 {it['date']}\n"
-            f"1. {it['q1']}\n✅答案：{it['ans1']}\n\n"
-            f"2. {it['q2']}\n✅答案：{it['ans2']}\n"
-            "——————————\n"
-        )
-        msg_parts.append(block)
-    final_msg = "\n".join(msg_parts)
-
-    send_wechat_text("【蚂蚁庄园 最新答案】", final_msg)
+    new_sent.add(today_md)
     save_sent_dates(new_sent)
-    print(f"✅推送完成，标记已写入本地flag，新增日期："
-          f"{[x['date'] for x in need_push]}")
+
+    print(f"✅今日 {today_md} 推送完成，已写入flag，下次触发自动跳过")
     exit(0)
