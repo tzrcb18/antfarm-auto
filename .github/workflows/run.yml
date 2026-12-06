@@ -13,18 +13,17 @@ on:
 jobs:
   run-task:
     runs-on: ubuntu-latest
+    env:
+      TZ: Asia/Shanghai
     steps:
       - name: 检出仓库代码
         uses: actions/checkout@v4
         with:
-          persist-credentials: false # 使用自己的PAT提交
+          persist-credentials: false
           fetch-depth: 0
 
-      # 关键：设置系统时区为上海，保证脚本取到北京时间的月日MM.DD
-      - name: 设置时区 Asia/Shanghai
-        uses: szenius/set-timezone@v2
-        with:
-          timezoneLinux: "Asia/Shanghai"
+      - name: 设置系统时区
+        run: sudo timedatectl set-timezone Asia/Shanghai
 
       - name: 设置Python环境
         uses: actions/setup-python@v5
@@ -41,7 +40,6 @@ jobs:
           WECOM_WEBHOOK_KEY: ${{ secrets.WECOM_WEBHOOK_KEY }}
         run: python antfarm.py
 
-      # 将更新后的flag.txt写回仓库，保证多次job运行状态持久化
       - name: 提交标记文件 flag.txt
         env:
           PAT: ${{ secrets.GH_PAT }}
