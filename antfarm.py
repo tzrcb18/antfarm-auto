@@ -80,10 +80,10 @@ def save_flag(s_set):
         with open(FLAG_FILE, "w", encoding="utf-8") as f:
             for item in s_set:
                 f.write(f"{item}\n")
-        print("flag.txt 写入完成")
+        print("flag.txt 写入本地完成")
     except Exception:
         traceback.print_exc()
-        print("警告：flag 写入失败，但消息已经推送成功")
+        print("警告：本地flag写入失败")
 
 
 def main():
@@ -117,7 +117,6 @@ def main():
     )
     send_wechat_text("【蚂蚁庄园 今日答案】", msg)
 
-    # 推送成功优先保证返回成功，flag 保存失败只是警告
     sent.add(today)
     save_flag(sent)
     print("✅业务完成，脚本正常退出")
