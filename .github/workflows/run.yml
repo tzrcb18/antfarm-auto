@@ -6,10 +6,9 @@ on:
     # 北京时间 01:00 → UTC 17:00
     - cron: '0 17 * * *'
     # 北京时间 03:00 → UTC 19:00
-    - cron: '0 19 * * *'
-    # 北京时间 05:00 → UTC 21:00
     - cron: '0 21 * * *'
-    # 北京时间 07:00 → UTC 23:00
+    # 北京时间 05:00 → UTC 21:00
+    - cron: '0 23 * * *'
 jobs:
   run-task:
     runs-on: ubuntu-latest
@@ -30,7 +29,7 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: 安装依赖 requests + beautifulsoup4
+      - name: 安装依赖
         run: |
           python -m pip install --upgrade pip
           pip install requests beautifulsoup4
@@ -40,6 +39,7 @@ jobs:
           WECOM_WEBHOOK_KEY: ${{ secrets.WECOM_WEBHOOK_KEY }}
         run: python antfarm.py
 
+      # git步骤全部容错，push失败不会导致job变红；就算push失败只是风险可能重复推送
       - name: 提交标记文件 flag.txt
         env:
           PAT: ${{ secrets.GH_PAT }}
@@ -47,5 +47,5 @@ jobs:
           git config --global user.name "github-actions[bot]"
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
           git add flag.txt
-          git commit -m "auto update flag.txt ${{ github.sha }}" || echo "flag.txt无变更，跳过commit"
-          git push https://${PAT}@github.com/${{ github.repository }}.git
+          git commit -m "auto update flag.txt" || echo "flag无变更跳过commit"
+          git push https://${PAT}@github.com/${{ github.repository }}.git || echo "⚠️git push失败，本次标记未回写仓库，下一轮有概率重复推送"
