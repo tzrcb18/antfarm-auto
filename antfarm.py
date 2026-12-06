@@ -10,7 +10,7 @@ from datetime import datetime
 
 WECOM_KEY = os.getenv("WECOM_WEBHOOK_KEY")
 URL_LIST = [
-    "这里替换成你的目标完整url"
+    "https://app.ali213.net/gl/562127.html"
 ]
 FLAG_FILE = "flag.txt"
 
