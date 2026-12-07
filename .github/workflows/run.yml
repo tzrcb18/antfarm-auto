@@ -1,44 +1,43 @@
 name: 蚂蚁庄园答案推送
 on:
-  workflow_dispatch:  # 支持手动点Run workflow测试
+  workflow_dispatch:
   schedule:
-    # cron填写UTC时间，北京时间=UTC+8
+    # UTC cron，北京时间=UTC+8
     - cron: '0 17 * * *'   # 北京时间 01:00
     - cron: '0 19 * * *'   # 北京时间 03:00
     - cron: '0 21 * * *'   # 北京时间 05:00
     - cron: '0 23 * * *'   # 北京时间 07:00
-
 jobs:
   run-task:
     runs-on: ubuntu-latest
     env:
-      TZ: Asia/Shanghai   # Python datetime 获取北京时间
-
+      TZ: Asia/Shanghai
     steps:
       - name: 检出仓库代码
         uses: actions/checkout@v4
 
-      - name: 设置系统时区
-        run: sudo timedatectl set-timezone Asia/Shanghai
+      - name: 设置时区上海
+        run: |
+          sudo ln -sf /usr/share/zoneinfo/Asia/Shanghai /etc/localtime
+          echo "Asia/Shanghai" | sudo tee /etc/timezone
 
-      # Cache持久化flag.txt，key按日期自动换新，每天重置状态
-      - name: 恢复flag缓存
+      - name: 恢复 flag 缓存
         uses: actions/cache@v4
         with:
           path: flag.txt
-          key: antfarm-flag-${{ github.run_date }}
+          key: antfarm-flag-cache
 
-      - name: 设置Python 3.11
+      - name: 设置 Python 3.11
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
-      - name: 安装依赖 requests beautifulsoup4
+      - name: 安装依赖
         run: |
           python -m pip install --upgrade pip
           pip install requests beautifulsoup4
 
-      - name: 运行antfarm.py脚本
+      - name: 运行 antfarm.py
         env:
           WECOM_WEBHOOK_KEY: ${{ secrets.WECOM_WEBHOOK_KEY }}
         run: python antfarm.py
