@@ -147,7 +147,7 @@ def main():
         f"1. {today_qa['q1']}\n✅ {today_qa['ans1']}\n\n"
         f"2. {today_qa['q2']}\n✅ {today_qa['ans2']}"
     )
-    send_wechat_text("【蚂蚁庄园 今日答案】", msg_content)
+    send_wechat_text("【蚂蚁庄园 今日答案tzrcb18】", msg_content)
 
     sent_dates.add(today_full)
     save_flag(sent_dates)
